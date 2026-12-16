@@ -8,7 +8,7 @@ JSON marketplace/person fixtures → initialState → PrototypeProvider → feat
 
 Candidate source notes, generated draft and approved application are distinct fields. Submission snapshots CV, candidate name, job title, scenario score and summary. Employer stage events are appended, with private-in-the-UI notes. Profile/job edits do not rewrite submitted records.
 
-Storage uses one versioned localStorage key. Import validates schema/version, unique IDs, cross-references and stage history before replacing state. Unreadable/incompatible saves are protected against automatic overwrite; settings can download the original raw save, import a valid file or explicitly reset. Failed/quota-limited persistence leaves the in-memory app usable and offers export. Import/export is capped at 2 MB; no binary CV storage.
+The current release uses doroboty.prototype.v2 and copies a valid doroboty.prototype.v1 scenario on first read. Older releases can still write their own key. JSON exports retain schema version 1. Import validates schema/version, unique IDs, cross-references and stage history before replacing state. Unreadable/incompatible saves are protected against automatic overwrite; settings can download the original raw save, import a valid file or explicitly reset. Every durable edit must fit the 2,000,000-byte UTF-8 export and persist before it is accepted. A failed write keeps the previous scenario and permits persona selection to reach recovery. A project attachment is included in the exported JSON.
 
 ## Features
 

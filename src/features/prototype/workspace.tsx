@@ -15,6 +15,8 @@ import { PageTitle, Empty, NotFound, Notice } from "./shell";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
 import { RecruitingApplication } from "./recruiting-application";
+import { ProjectCardEditor } from "./project-card-editor";
+import { ProjectBadges } from "./project-card-view";
 import { CandidateApplication } from "./candidate-application";
 
 export function Field({ label, children }: { label: string; children: ReactNode }) {
@@ -50,7 +52,7 @@ export function PersonPicker() {
             <Button
               variant="outline"
               onClick={() => {
-                run({ type: "select_person", id: person.id });
+                if (!run({ type: "select_person", id: person.id })) return;
                 navigate(
                   person.role === "candidate"
                     ? (safeNext ?? "/app")
@@ -247,24 +249,27 @@ export function ApplyPage() {
   const submittedOnce = useRef(false);
   const [submitted, setSubmitted] = useState(false);
   const [confettiOrigin, setConfettiOrigin] = useState<ConfettiOrigin | null>(null);
+  const submittedId = state.applications.find(
+    (x) => x.candidateId === person.id && x.jobId === job?.id,
+  )?.id;
   useEffect(() => {
-    if (!submitted) return;
+    if (!submitted || !submittedId) return;
     const delay = window.matchMedia("(prefers-reduced-motion: reduce)").matches ? 0 : 900;
-    const timeout = window.setTimeout(() => navigate("/app/aplikacje?wyslano=1"), delay);
+    const timeout = window.setTimeout(
+      () => navigate(`/app/aplikacje/${submittedId}/wyslano`),
+      delay,
+    );
     return () => window.clearTimeout(timeout);
-  }, [submitted, navigate]);
+  }, [submitted, submittedId, navigate]);
   const answerLength = answer.trim().length;
   const answerInvalid = attempted && answerLength < MIN_APPLICATION_ANSWER_LENGTH;
   const consentInvalid = attempted && !consent;
   if (!job) return <NotFound />;
-  const existing = state.applications.find(
-    (x) => x.jobId === job.id && x.candidateId === person.id,
-  );
-  if (existing && !submitted)
+  if (submittedId && !submitted)
     return (
       <section className="prototype-section">
         <Notice>Aplikacja na tę ofertę została już wysłana.</Notice>
-        <Link to={`/app/aplikacje/${existing.id}`} className={buttonVariants()}>
+        <Link to={`/app/aplikacje/${submittedId}`} className={buttonVariants()}>
           Zobacz aplikację
         </Link>
       </section>
@@ -398,7 +403,7 @@ export function ApplyPage() {
               role="status"
               className={submitted || !message ? "sr-only" : "application-save-status"}
             >
-              {submitted ? "Wysłano aplikację. Otwieramy listę Twoich aplikacji." : message}
+              {submitted ? "Wysłano aplikację. Możesz teraz dołączyć Kartę projektu." : message}
             </p>
             <p className="application-help">
               Prototyp: aplikacja zostaje w tym przeglądarkowym scenariuszu.
@@ -413,6 +418,7 @@ export function ApplyPage() {
 export function ApplicationsPage({ employer = false }: { employer?: boolean }) {
   const { state } = usePrototype();
   const person = currentPerson(state)!;
+  const cards = new Map(state.projectCards.map((card) => [card.applicationId, card]));
   const [query, setQuery] = useState("");
   const [params] = useSearchParams();
   const applications = state.applications.filter(
@@ -454,6 +460,7 @@ export function ApplicationsPage({ employer = false }: { employer?: boolean }) {
                 </div>
                 <MatchScore score={a.score} />
               </div>
+              <ProjectBadges card={cards.get(a.id)} />
               {employer && <p className="mt-4 text-muted-foreground">{a.summary}</p>}
             </article>
           ))
@@ -464,7 +471,13 @@ export function ApplicationsPage({ employer = false }: { employer?: boolean }) {
     </>
   );
 }
-export function ApplicationDetail({ employer = false }: { employer?: boolean }) {
+export function ApplicationDetail({
+  employer = false,
+  afterSubmit = false,
+}: {
+  employer?: boolean;
+  afterSubmit?: boolean;
+}) {
   const { id } = useParams();
   const { state } = usePrototype();
   const person = currentPerson(state)!;
@@ -473,6 +486,14 @@ export function ApplicationDetail({ employer = false }: { employer?: boolean }) 
       x.id === id && (employer ? x.companyId === person.companyId : x.candidateId === person.id),
   );
   if (!application) return <NotFound />;
-  if (employer) return <RecruitingApplication key={application.id} application={application} />;
-  return <CandidateApplication key={application.id} application={application} />;
+  const card = state.projectCards.find((c) => c.applicationId === application.id);
+  if (employer)
+    return <RecruitingApplication key={application.id} application={application} card={card} />;
+  if (afterSubmit)
+    return !card && application.stage === "submitted" ? (
+      <ProjectCardEditor key={application.id} application={application} />
+    ) : (
+      <Navigate replace to={`/app/aplikacje/${application.id}`} />
+    );
+  return <CandidateApplication key={application.id} application={application} card={card} />;
 }

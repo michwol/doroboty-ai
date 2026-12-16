@@ -4,6 +4,8 @@ import { ProcessTimeline } from "@/components/process-timeline";
 import { RecordSheet } from "@/components/record-sheet";
 import { CvAttachment } from "./cv-attachment";
 import { MatchScore } from "./match-score";
+import type { ProjectCard } from "./project-card";
+import { ProjectCardView } from "./project-card-view";
 import { stageLabels, type Application, type Stage } from "./model";
 
 type RecordEvent = { stage: Stage; at: string; note?: string };
@@ -15,6 +17,7 @@ const dateFormat = new Intl.DateTimeFormat("pl-PL", {
 /** Role controllers authorize the record and project the history before rendering. */
 export function ApplicationRecord({
   application,
+  card,
   companyName,
   audience,
   history,
@@ -26,6 +29,7 @@ export function ApplicationRecord({
     Application,
     "candidateId" | "candidateName" | "jobTitle" | "stage" | "answer" | "cv" | "score" | "summary"
   >;
+  card?: ProjectCard;
   companyName: string;
   audience: "candidate" | "employer";
   history: RecordEvent[];
@@ -93,6 +97,15 @@ export function ApplicationRecord({
                 </>
               ),
             },
+            ...(card
+              ? [
+                  {
+                    value: "project",
+                    label: "Karta projektu",
+                    content: <ProjectCardView card={card} />,
+                  },
+                ]
+              : []),
           ]}
           footer={footer}
         >

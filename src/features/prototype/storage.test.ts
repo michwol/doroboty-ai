@@ -1,10 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { initialState } from "./model";
 import {
+  LEGACY_STORAGE_KEY,
   MAX_IMPORT_BYTES,
   parseState,
   readState,
-  saveState,
+  writeScenario,
   serializeState,
   STORAGE_KEY,
 } from "./storage";
@@ -21,9 +22,22 @@ describe("browser persistence and recovery", () => {
   it("round-trips a complete valid scenario", () => {
     const storage = memory();
     const s = initialState();
-    saveState(storage, s);
+    writeScenario(storage, serializeState(s));
     expect(readState(storage).state).toEqual(s);
     expect(parseState(serializeState(s))).toEqual(s);
+  });
+  it("copies a legacy save on first read and keeps later legacy writes isolated", () => {
+    const storage = memory();
+    const old = initialState();
+    old.activePersonId = "candidate-marek";
+    storage.setItem(LEGACY_STORAGE_KEY, serializeState(old));
+    expect(readState(storage).state).toEqual(old);
+    expect(storage.getItem(STORAGE_KEY)).toBe(serializeState(old));
+    storage.setItem(LEGACY_STORAGE_KEY, serializeState(initialState()));
+    expect(readState(storage).state.activePersonId).toBe("candidate-marek");
+    storage.setItem(STORAGE_KEY, "{");
+    expect(readState(storage).original).toBe("{");
+    expect(storage.getItem(LEGACY_STORAGE_KEY)).toBe(serializeState(initialState()));
   });
   it("protects incompatible/corrupt original saves", () => {
     for (const raw of ["{", JSON.stringify({ ...initialState(), version: 2 })]) {
@@ -53,7 +67,7 @@ describe("browser persistence and recovery", () => {
         throw new Error("QuotaExceededError");
       },
     };
-    expect(() => saveState(storage, initialState())).toThrow("Wyeksportuj");
+    expect(() => writeScenario(storage, serializeState(initialState()))).toThrow("Wyeksportuj");
     expect(storage.getItem()).toBe(old);
   });
   it("rejects invalid references and oversized files", () => {

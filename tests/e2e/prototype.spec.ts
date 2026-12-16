@@ -885,7 +885,7 @@ for (const reducedMotion of ["no-preference", "reduce"] as const) {
       ),
     ).toBe(1);
     await page.clock.fastForward(reducedMotion === "reduce" ? 1 : 1000);
-    await expect(page).toHaveURL(/#\/app\/aplikacje\?wyslano=1$/);
+    await expect(page).toHaveURL(/#\/app\/aplikacje\/[\w-]+\/wyslano$/);
     await expect(page.locator(".confetti-burst")).toHaveCount(0);
     await page.reload();
     await expect(page.locator(".confetti-burst")).toHaveCount(0);
@@ -994,4 +994,181 @@ test("candidate snapshot supports custom CV and long content at desktop and mobi
   await expect(page.getByRole("tabpanel", { name: "Odpowiedź", exact: true })).toContainText(
     record.answer,
   );
+});
+
+test("O01: optional project → recruiter context, question and history without reordering", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 1000 });
+  await application(page);
+  await expect(page).toHaveURL(/\/aplikacje\/[\w-]+\/wyslano$/);
+  const editorUrl = page.url();
+  const preview = page.getByRole("complementary", { name: "Podgląd rekrutera" });
+  await expect(page.getByLabel("Wybierz plik (PDF")).toBeDisabled();
+  await page.getByRole("button", { name: "Wypełnij przykładowym projektem AI" }).click();
+  await expect(preview).toContainText("Scenariusz-pilotażu-demo.txt");
+  await expect(preview).toContainText("Nie mierzono");
+  await page
+    .getByLabel("Mój wkład", { exact: true })
+    .fill("Ustaliłam zakres pilotażu i kryteria oceny.");
+  await expect(preview).toContainText("Ustaliłam zakres pilotażu");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(
+    (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
+  ).toEqual([]);
+  await page.screenshot({ path: "artifacts/o01/editor.png", fullPage: true });
+  await page.getByRole("button", { name: "Dołącz Kartę do aplikacji" }).click();
+  await expect(page.getByRole("tab", { name: "Karta projektu" })).toBeVisible();
+  await page.reload();
+  await page.getByRole("tab", { name: "Karta projektu" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Karta projektu" })).toContainText(
+    "Ustaliłam zakres pilotażu",
+  );
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci");
+  const rows = page.getByRole("article");
+  await expect(rows).toHaveCount(2);
+  await expect(rows.first()).toContainText("Marek Nowak");
+  await expect(rows.first()).toContainText("Bez Karty projektu");
+  await expect(rows.last()).toContainText("Z Kartą projektu");
+  await expect(rows.last()).toContainText("Załącznik dodany");
+  await expect(rows.last()).toContainText("84%");
+  await page.screenshot({ path: "artifacts/o01/list.png", fullPage: true });
+  await page.getByRole("link", { name: "Anna Kowalska" }).click();
+  const note = page.getByLabel("Notatka rekrutacyjna (widoczna pracodawcy)");
+  await note.fill("Kto wybrał pytania do pilotażu?");
+  await page.getByRole("tab", { name: "Odpowiedź" }).focus();
+  await page.keyboard.press("End");
+  await expect(page.getByRole("tab", { name: "Karta projektu" })).toBeFocused();
+  const panel = page.getByRole("tabpanel", { name: "Karta projektu" });
+  await expect(panel).toContainText("Ustaliłam zakres pilotażu");
+  await expect(panel).toContainText("Praca zespołu");
+  await expect(panel).toContainText("Plik demonstracyjny");
+  await expect(note).toHaveValue("Kto wybrał pytania do pilotażu?");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    panel.getByRole("link", { name: /Pobierz załącznik/ }).click(),
+  ]);
+  expect(await readFile((await download.path())!, "utf8")).toContain("Asystent wiedzy");
+  await page.evaluate(() => window.scrollTo(0, 0));
+  expect(
+    (await new AxeBuilder({ page }).withTags(["wcag2a", "wcag2aa"]).analyze()).violations,
+  ).toEqual([]);
+  await page.screenshot({ path: "artifacts/o01/record.png", fullPage: true });
+  for (const width of [390, 320]) {
+    await page.setViewportSize({ width, height: 820 });
+    await page.screenshot({ path: `artifacts/o01/record-${width}.png`, fullPage: true });
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(
+      true,
+    );
+    expect(await page.getByRole("tablist").evaluate((e) => e.scrollWidth <= e.clientWidth)).toBe(
+      true,
+    );
+  }
+  await page.getByRole("button", { name: "W przeglądzie", exact: true }).click();
+  await page.getByRole("button", { name: "Zaproszenie na rozmowę", exact: true }).click();
+  await page.reload();
+  await expect(page.getByText("Kto wybrał pytania do pilotażu?", { exact: true })).toBeVisible();
+  await choose(page, "Anna Kowalska");
+  await page.goto(editorUrl);
+  await expect(page).toHaveURL(editorUrl.replace("/wyslano", ""));
+  await expect(page.getByRole("tab", { name: "Karta projektu" })).toBeVisible();
+  await expect(page.locator("main")).not.toContainText("Kto wybrał pytania do pilotażu?");
+});
+
+test("O01: skip, return, validate method and remove file before saving text-only card", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 800 });
+  await application(page);
+  await page.getByRole("button", { name: "Pomiń", exact: true }).click();
+  await page.reload();
+  await expect(page.getByRole("tab")).toHaveCount(2);
+  await expect(page.getByRole("button", { name: "Wycofaj aplikację" })).toBeVisible();
+  await page.getByRole("link", { name: "Dodaj Kartę projektu przed screeningiem" }).click();
+  const save = page.getByRole("button", { name: "Dołącz Kartę do aplikacji" });
+  await save.click();
+  await expect(page.getByLabel("Tytuł projektu", { exact: true })).toBeFocused();
+  await page.getByRole("button", { name: "Wypełnij przykładowym projektem AI" }).click();
+  await page.getByLabel("Mierzono — podaj metodę").check();
+  await save.click();
+  await expect(page.getByLabel("Metoda pomiaru", { exact: true })).toBeFocused();
+  await page
+    .getByLabel("Metoda pomiaru", { exact: true })
+    .fill("Porównanie czasu obsługi w dwóch tygodniach");
+  await page.getByLabel("Załącznik jest zanonimizowany").check();
+  const input = page.getByLabel("Wybierz plik (PDF");
+  await expect(input).toBeEnabled();
+  await save.click();
+  await expect(input).toBeFocused();
+  await input.setInputFiles({
+    name: "test.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("zły format"),
+  });
+  await expect(page.getByRole("alert")).toContainText("Wybierz poprawny");
+  await input.setInputFiles({
+    name: "test.pdf",
+    mimeType: "application/pdf",
+    buffer: Buffer.from("%PDF-1.4\n%%EOF"),
+  });
+  await expect(page.getByText("Kandydat oznaczył jako zanonimizowane")).toBeVisible();
+  await page.getByLabel("Nie dodaję załącznika").check();
+  await expect(input).toBeDisabled();
+  await expect(input).toHaveValue("");
+  await page.getByRole("button", { name: "Zobacz podgląd rekrutera" }).click();
+  await expect(page.getByRole("complementary", { name: "Podgląd rekrutera" })).toBeFocused();
+  await page.getByRole("button", { name: "Wróć do formularza" }).click();
+  await expect(save).toBeFocused();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await page.screenshot({ path: "artifacts/o01/editor-320.png", fullPage: true });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  await save.click();
+  await page.getByRole("tab", { name: "Karta projektu" }).click();
+  await expect(page.getByRole("tabpanel", { name: "Karta projektu" })).toContainText(
+    "Porównanie czasu obsługi",
+  );
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci");
+  await expect(page.getByText("Z Kartą projektu", { exact: true })).toBeVisible();
+  await expect(page.getByText("Załącznik dodany")).toHaveCount(0);
+});
+
+test("O01: a declared local sample survives export, reset and import for the correct company", async ({
+  page,
+}) => {
+  await choose(page, "Marek Nowak");
+  await page.goto("/#/app/aplikacje/application-example/wyslano");
+  await page.getByRole("button", { name: "Wypełnij przykładowym projektem AI" }).click();
+  await page.getByLabel("Załącznik nie zawiera danych poufnych").check();
+  const bytes = Buffer.from(
+    "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=",
+    "base64",
+  );
+  await page
+    .getByLabel("Wybierz plik (PDF")
+    .setInputFiles({ name: "schemat.png", mimeType: "image/png", buffer: bytes });
+  await expect(page.getByText("Kandydat oznaczył jako niepoufne")).toBeVisible();
+  await page.getByRole("button", { name: "Dołącz Kartę do aplikacji" }).click();
+  await expect(page.getByRole("tab", { name: "Karta projektu" })).toBeVisible();
+  await page.goto("/#/app/settings");
+  const download = page.waitForEvent("download");
+  await page.getByRole("button", { name: "Eksportuj dane" }).click();
+  const buffer = await readFile((await (await download).path())!);
+  await page.getByRole("button", { name: "Resetuj scenariusz", exact: true }).click();
+  await page.getByRole("button", { name: "Resetuj", exact: true }).click();
+  await page
+    .getByLabel("Importuj plik scenariusza")
+    .setInputFiles({ name: "przyklad.json", mimeType: "application/json", buffer });
+  await page.getByRole("button", { name: "Importuj", exact: true }).click();
+  await expect(page.getByText("Dane zostały zaimportowane.")).toBeVisible();
+  await choose(page, "Tomasz Zieliński");
+  await page.goto("/#/app/kandydaci/application-example");
+  await expect(page.getByText("Nie znaleziono strony")).toBeVisible();
+  await choose(page, "Karolina Wiśniewska");
+  await page.goto("/#/app/kandydaci/application-example");
+  await page.getByRole("tab", { name: "Karta projektu" }).click();
+  const file = page.waitForEvent("download");
+  await page.getByRole("link", { name: /Pobierz załącznik schemat.png/ }).click();
+  expect(await readFile((await (await file).path())!)).toEqual(bytes);
 });

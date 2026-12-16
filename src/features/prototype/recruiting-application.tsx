@@ -1,3 +1,4 @@
+import type { ProjectCard } from "./project-card";
 import { useLayoutEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -5,7 +6,13 @@ import { ApplicationRecord } from "./application-record";
 import { nextStages, stageLabels, type Application } from "./model";
 import { usePrototype } from "./store";
 
-export function RecruitingApplication({ application }: { application: Application }) {
+export function RecruitingApplication({
+  application,
+  card,
+}: {
+  application: Application;
+  card?: ProjectCard;
+}) {
   const { state, run } = usePrototype();
   const [note, setNote] = useState("");
   const [announcement, setAnnouncement] = useState("");
@@ -25,6 +32,7 @@ export function RecruitingApplication({ application }: { application: Applicatio
     <>
       <ApplicationRecord
         application={application}
+        card={card}
         companyName={company?.name ?? ""}
         audience="employer"
         history={application.events}
@@ -64,7 +72,8 @@ export function RecruitingApplication({ application }: { application: Applicatio
               <label htmlFor="recruiting-note">Notatka rekrutacyjna</label>
             </h3>
             <p className="record-caption" id="recruiting-note-hint">
-              Widoczna tylko pracodawcy w tym scenariuszu.
+              {card && "Zapisz pytanie doprecyzowujące przed rozmową. "}Widoczna tylko pracodawcy w
+              tym scenariuszu.
             </p>
             <Textarea
               id="recruiting-note"
@@ -74,7 +83,11 @@ export function RecruitingApplication({ application }: { application: Applicatio
               rows={4}
               value={note}
               onChange={(event) => setNote(event.target.value)}
-              placeholder="Co warto sprawdzić w rozmowie?"
+              placeholder={
+                card
+                  ? "Które decyzje były Twoje? Jak sprawdziliście efekt?"
+                  : "Co warto sprawdzić w rozmowie?"
+              }
             />
           </>
         ) : null}

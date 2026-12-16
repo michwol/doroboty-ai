@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { initialState, transition, type Action, type State } from "./model";
-import { parseState, readState, saveState, type StoragePort } from "./storage";
+import { parseState, readState, serializeState, writeScenario, type StoragePort } from "./storage";
 function browserStorage(): StoragePort | null {
   try {
     return window.localStorage;
@@ -13,24 +13,40 @@ function useStore() {
   const [state, setState] = useState(loaded.state);
   const [issue, setIssue] = useState(loaded.issue);
   const [error, setError] = useState("");
+  // Settings remounts when import or reset changes the active person.
+  const [scenarioMessage, setScenarioMessage] = useState("");
   const [blocked, setBlocked] = useState(loaded.blocked);
   const latest = useRef(state);
-  function commit(next: State, replace = false) {
+  function commit(next: State, mode: "edit" | "select_person" | "replace" = "edit") {
+    const raw = serializeState(next);
+    if (blocked && mode === "edit")
+      throw new Error(
+        "Przed zapisaniem zmian odzyskaj dane przez import lub reset w ustawieniach.",
+      );
+    if (!blocked || mode === "replace") {
+      try {
+        writeScenario(browserStorage(), raw);
+        setIssue("");
+        setBlocked(false);
+      } catch (e) {
+        setIssue((e as Error).message);
+        // Keep persona navigation available to reach recovery and export.
+        if (mode !== "select_person")
+          throw new Error(
+            "Zmiana nie została zapisana. Sprawdź dostępne miejsce i uprawnienia przeglądarki.",
+          );
+      }
+    }
     latest.current = next;
     setState(next);
     setError("");
-    if (blocked && !replace) return;
-    try {
-      saveState(browserStorage(), next);
-      setIssue("");
-      if (replace) setBlocked(false);
-    } catch (e) {
-      setIssue((e as Error).message);
-    }
   }
   function run(action: Action) {
     try {
-      commit(transition(latest.current, action));
+      commit(
+        transition(latest.current, action),
+        action.type === "select_person" ? "select_person" : "edit",
+      );
       return true;
     } catch (e) {
       setError(
@@ -44,7 +60,8 @@ function useStore() {
   function importState(raw: string) {
     try {
       const next = parseState(raw);
-      commit(next, true);
+      commit(next, "replace");
+      setScenarioMessage("Dane zostały zaimportowane.");
       return true;
     } catch (e) {
       setError((e as Error).message);
@@ -62,8 +79,19 @@ function useStore() {
     original: loaded.original,
     run,
     importState,
-    clearError: () => setError(""),
-    reset: () => commit(initialState(), true),
+    scenarioMessage,
+    clearFeedback: () => {
+      setError("");
+      setScenarioMessage("");
+    },
+    reset: () => {
+      try {
+        commit(initialState(), "replace");
+        setScenarioMessage("Przywrócono scenariusz początkowy.");
+      } catch (e) {
+        setError((e as Error).message);
+      }
+    },
   };
 }
 type Store = ReturnType<typeof useStore>;

@@ -89,7 +89,7 @@ function AppRoutes() {
           path="app/aplikacje/:id/wyslano"
           element={
             <RequireRole role="candidate">
-              <ApplicationDetail />
+              <ApplicationDetail afterSubmit />
             </RequireRole>
           }
         />

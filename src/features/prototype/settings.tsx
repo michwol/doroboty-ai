@@ -16,16 +16,16 @@ export function downloadText(name: string, text: string, type = "application/jso
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 export function SettingsPage() {
-  const { state, reset, importState, original } = usePrototype();
+  const { state, reset, importState, original, scenarioMessage, clearFeedback } = usePrototype();
   const [pending, setPending] = useState<"reset" | "import" | null>(null);
   const [raw, setRaw] = useState("");
   const [error, setError] = useState("");
-  const [message, setMessage] = useState("");
   async function readFile(e: ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
     e.target.value = "";
     setError("");
     if (!file) return;
+    clearFeedback();
     if (file.size > MAX_IMPORT_BYTES) {
       setError("Plik jest za duży (maksymalnie 2 MB).");
       return;
@@ -38,12 +38,9 @@ export function SettingsPage() {
     }
   }
   function confirm() {
-    if (pending === "reset") {
-      reset();
-      setMessage("Przywrócono scenariusz początkowy.");
-    } else if (importState(raw)) {
-      setMessage("Dane zostały zaimportowane.");
-    }
+    setError("");
+    if (pending === "reset") reset();
+    else if (pending === "import") importState(raw);
     setPending(null);
   }
   return (
@@ -53,7 +50,8 @@ export function SettingsPage() {
         <h2>Dane scenariusza</h2>
         <p>
           Zmiany są zapisane tylko w tej przeglądarce. Wysłanie linku innej osobie nie przenosi
-          Twoich danych. Eksport pozwala przekazać scenariusz lub zachować kopię przed resetem.
+          Twoich danych. Eksport obejmuje wszystkie osoby, ich notatki, Karty projektów i
+          załączniki.
         </p>
         <div className="flex flex-wrap gap-3">
           <Button
@@ -91,13 +89,20 @@ export function SettingsPage() {
             {error}
           </p>
         )}
-        {message && <p role="status">{message}</p>}
+        {scenarioMessage && <p role="status">{scenarioMessage}</p>}
       </section>
       <section className="prototype-panel prototype-form mt-6">
         <h2>O prototypie</h2>
         <p>
           Wybór osoby zastępuje logowanie. Propozycje AI, Match Score i podsumowania odtwarzają
           przygotowany scenariusz; nie oceniają kompetencji. Używaj przykładowych danych i CV.
+        </p>
+        <p>
+          Problemy zgłoś do Product Buildera na Circle lub przez{" "}
+          <a className="underline" href="https://github.com/michwol/doroboty-ai/issues">
+            GitHub Issues
+          </a>
+          . Podaj ekran i kroki. Pomiń dane osobowe, eksporty scenariusza i prywatne załączniki.
         </p>
       </section>
       <ConfirmDialog
@@ -126,11 +131,12 @@ export function PrivacyPage() {
         <p>
           Profile, aplikacje i ustawienia pozostają w pamięci tej przeglądarki. Aplikacja nie wysyła
           ich do bazy, dostawcy AI ani systemu analitycznego. Plik eksportu zawiera cały lokalny
-          scenariusz, w tym notatki.
+          scenariusz, w tym notatki, Karty projektów i dołączone pliki.
         </p>
         <p>
-          Możesz usunąć zmiany przyciskiem „Resetuj scenariusz” w ustawieniach lub wyczyścić dane
-          witryny w przeglądarce. Hosting może prowadzić własne logi dostępu.
+          Przycisk „Resetuj scenariusz” przywraca dane początkowe bieżącej wersji. Aby usunąć także
+          zapisy starszej wersji, wyczyść dane witryny w przeglądarce. Hosting może prowadzić własne
+          logi dostępu.
         </p>
       </div>
     </section>

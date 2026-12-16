@@ -1,3 +1,4 @@
+import { projectCardSchema, type ProjectCard } from "./project-card";
 import { z } from "zod";
 import marketplace from "./data/marketplace.json" with { type: "json" };
 import people from "./data/people.json" with { type: "json" };
@@ -138,6 +139,7 @@ export const stateSchema = z
     jobs: z.array(jobSchema).min(1).max(1000),
     people: z.array(personSchema).min(1).max(100),
     applications: z.array(applicationSchema).max(2000),
+    projectCards: z.array(projectCardSchema).max(2000).default([]),
     saved: z.array(z.object({ candidateId: id, jobId: id })).max(5000),
     drafts: z.array(draftSchema).max(1000),
   })
@@ -160,6 +162,13 @@ export const stateSchema = z
       if (p.role === "employer" && (!p.companyId || !companyIds.has(p.companyId)))
         problem("Unknown employer company");
     for (const j of s.jobs) if (!companyIds.has(j.companyId)) problem("Unknown job company");
+    const applicationIds = new Set(s.applications.map((a) => a.id));
+    const cardIds = new Set<string>();
+    for (const card of s.projectCards) {
+      if (!applicationIds.has(card.applicationId) || cardIds.has(card.applicationId))
+        problem("Invalid or duplicate project card");
+      cardIds.add(card.applicationId);
+    }
     const keys = new Set<string>();
     for (const a of s.applications) {
       const key = `${a.candidateId}:${a.jobId}`;
@@ -211,6 +220,7 @@ export type Action =
       consent: boolean;
     }
   | { type: "stage"; applicationId: string; stage: Stage; note: string }
+  | { type: "attach_project_card"; card: ProjectCard }
   | { type: "withdraw"; applicationId: string }
   | { type: "publish"; job: z.infer<typeof jobSchema> }
   | { type: "company"; name: string; description: string };
@@ -317,6 +327,16 @@ export function transition(
       }),
     );
     s.drafts = s.drafts.filter((x) => !(x.candidateId === p.id && x.jobId === job.id));
+  } else if (action.type === "attach_project_card") {
+    const owner = candidate();
+    const card = projectCardSchema.parse(action.card);
+    const application = s.applications.find((a) => a.id === card.applicationId);
+    if (!application || application.candidateId !== owner.id)
+      return fail("Nie znaleziono Twojej aplikacji.");
+    if (application.stage !== "submitted") fail("Kartę można dołączyć tylko przed screeningiem.");
+    if (s.projectCards.some((item) => item.applicationId === card.applicationId))
+      fail("Do tej aplikacji dołączono już Kartę projektu.");
+    s.projectCards.push(card);
   } else if (action.type === "stage" || action.type === "withdraw") {
     const application = s.applications.find((x) => x.id === action.applicationId);
     if (!application) return fail("Nie znaleziono aplikacji.");

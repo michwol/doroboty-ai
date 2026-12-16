@@ -67,7 +67,7 @@ const employerNav = [
   ["/app/organizacja", "Organizacja", Building2],
 ] as const;
 export function Shell() {
-  const { state, issue, error, clearError } = usePrototype();
+  const { state, issue, error, clearFeedback } = usePrototype();
   const person = currentPerson(state);
   const { pathname } = useLocation();
   const workspace = pathname.startsWith("/app") && person;
@@ -76,12 +76,12 @@ export function Shell() {
   const lastPath = useRef(pathname);
   useEffect(() => {
     if (lastPath.current !== pathname) {
-      clearError();
+      clearFeedback();
       main.current?.focus();
       window.scrollTo(0, 0);
       lastPath.current = pathname;
     }
-  }, [pathname, clearError]);
+  }, [pathname, clearFeedback]);
   const nav =
     person?.role === "employer"
       ? employerNav

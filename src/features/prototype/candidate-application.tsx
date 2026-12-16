@@ -1,10 +1,20 @@
+import type { ProjectCard } from "./project-card";
 import { useLayoutEffect, useRef, useState } from "react";
-import { Button } from "@/components/ui/button";
+import { Link, useLocation } from "react-router";
+import { Notice } from "./shell";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { ApplicationRecord } from "./application-record";
 import type { Application } from "./model";
 import { usePrototype } from "./store";
 
-export function CandidateApplication({ application }: { application: Application }) {
+export function CandidateApplication({
+  application,
+  card,
+}: {
+  application: Application;
+  card?: ProjectCard;
+}) {
+  const location = useLocation();
   const { state, run } = usePrototype();
   const [confirming, setConfirming] = useState(false);
   const [announcement, setAnnouncement] = useState("");
@@ -23,8 +33,14 @@ export function CandidateApplication({ application }: { application: Application
 
   return (
     <>
+      {card && location.state?.cardSaved && (
+        <Notice>
+          Karta projektu została dołączona. Znajdziesz ją w zakładce „Karta projektu”.
+        </Notice>
+      )}
       <ApplicationRecord
         application={application}
+        card={card}
         companyName={company?.name ?? ""}
         audience="candidate"
         history={application.events.map(({ stage, at }) => ({ stage, at }))}
@@ -84,7 +100,25 @@ export function CandidateApplication({ application }: { application: Application
             </div>
           )
         }
-      />
+      >
+        {!card && application.stage === "submitted" && !confirming && (
+          <div>
+            <h3>Krok 2 · Karta projektu (opcjonalnie)</h3>
+            <p className="record-caption">
+              Twoja aplikacja jest już wysłana. Dodanie Karty nie zmienia Match Score ani miejsca na
+              liście.
+            </p>
+            <div className="record-actions">
+              <Link
+                className={buttonVariants({ variant: "outline" }) + " project-return"}
+                to={`/app/aplikacje/${application.id}/wyslano`}
+              >
+                Dodaj Kartę projektu przed screeningiem
+              </Link>
+            </div>
+          </div>
+        )}
+      </ApplicationRecord>
       <p role="status" className="sr-only">
         {announcement}
       </p>
